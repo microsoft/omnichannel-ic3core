@@ -322,7 +322,7 @@ export default class Util {
     }
 
     public static getDomainRegexp(): RegExp {
-        return /^(https?:\/\/[a-z0-9.-]+\.microsoft\.com)(?=[/?#]|$)/i;
+        return /^(https:\/\/[a-z0-9.-]+\.microsoft\.com)(?=[/?#]|$)/i;
     }
 
     public static parseDomain(url: string): string | null {
@@ -332,7 +332,7 @@ export default class Util {
         } catch {
             return null;
         }
-        if ((parsed.protocol !== "https:" && parsed.protocol !== "http:")
+        if (parsed.protocol !== "https:"
             || parsed.username || parsed.password || parsed.port
             || !parsed.hostname.endsWith(".microsoft.com")) {
             return null;

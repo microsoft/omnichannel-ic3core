@@ -13,13 +13,14 @@ describe('chat service redirect origins', () => {
     it.each([
         ['https://region.microsoft.com/v1/users/ME/endpoints/123', 'https://region.microsoft.com'],
         ['https://REGION.microsoft.com/v1/subscriptions/123', 'https://region.microsoft.com'],
-        ['http://region.microsoft.com/v1', 'http://region.microsoft.com'],
         ['https://region.microsoft.com:443/v1', 'https://region.microsoft.com']
     ])('extracts a supported origin from %s', (location, origin) => {
         expect(Util.parseChatServiceHostUrl(location)).toBe(origin);
     });
 
     it.each([
+        'http://region.microsoft.com/v1',
+        'HTTP://region.microsoft.com/v1',
         'https://outside.invalid/path/.microsoft.com/v1',
         'https://region.microsoft.com.outside.invalid/v1',
         'https://outside.invalid/?host=.microsoft.com',
@@ -46,6 +47,11 @@ describe('chat service redirect origins', () => {
             .toBe('https://region.microsoft.com');
         expect(Util.getDomainRegexp().test('https://outside.invalid/path/.microsoft.com')).toBe(false);
         expect(Util.getDomainRegexp().test('https://region.microsoft.com.outside.invalid')).toBe(false);
+    });
+
+    it('rejects cleartext http origins in the legacy domain matcher', () => {
+        expect(Util.getDomainRegexp().test('http://region.microsoft.com/v1')).toBe(false);
+        expect(Util.getDomainRegexp().test('HTTP://region.microsoft.com/v1')).toBe(false);
     });
 
     describe('initializer redirect callbacks', () => {
