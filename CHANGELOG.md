@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 
 - Limit TypeScript ambient types to `node` and `jest` so the build does not parse newer `@babel/types` declarations that TypeScript 4.4 cannot read
 
+### Fixed
+
+- Parse chat service redirect origins using URL host validation and retain the current endpoint when a redirect location is rejected.
+
 ## [0.1.5] - 2025-03-11
 
 ### Security
