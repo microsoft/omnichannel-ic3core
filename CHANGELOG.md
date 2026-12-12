@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [0.1.6] - 2026-12-11
 
+### Security
+
+- Uptake axios `^1.22.0` (the first range whose `follow-redirects` floor is 1.16.2) and refresh the lockfile for cross-spawn, js-yaml, brace-expansion, browserslist, ws, @babel/core, minimatch and other transitive dependencies
+
+### Changed
+
+- Limit TypeScript ambient types to `node` and `jest` so the build does not parse newer `@babel/types` declarations that TypeScript 4.4 cannot read
+
 ### Fixed
 
 - Parse chat service redirect origins using URL host validation and retain the current endpoint when a redirect location is rejected.
