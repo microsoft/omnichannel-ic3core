@@ -92,7 +92,25 @@ test("CLI writes release metadata from the checkout and writes nothing for unsup
 		assert.equal(run("refs/heads/main"), `version=1.2.3-main.42.g${sha.slice(0, 7)}\ntag=next\nnode-version=20.11.1\n`);
 		assert.throws(() => run("refs/heads/main", ""), "main needs a run number");
 		assert.equal(run("refs/heads/hotfix/test"), `version=1.2.3-hotfix.42.g${sha.slice(0, 7)}\ntag=hotfix\nnode-version=20.11.1\n`);
-		assert.equal(run("refs/tags/v1.2.3"), "version=1.2.3\ntag=latest\nnode-version=20.11.1\n");
+		assert.throws(() => run("refs/tags/v1.2"), /Release tags must match/);
+		assert.throws(() => run("refs/tags/v1.2.3"), /not on main or hotfix/);
+		assert.equal(readFileSync(output, "utf8"), "");
+		git("update-ref", "refs/remotes/origin/main", sha);
+		const stable = "version=1.2.3\ntag=latest\nnode-version=20.11.1\n";
+		assert.equal(run("refs/tags/v1.2.3"), stable);
+		git("commit", "-q", "--no-verify", "--allow-empty", "-m", "feature");
+		const feature = git("rev-parse", "HEAD");
+		for (const branch of ["origin/feature", "origin/main-old", "origin/hotfix-old/test", "other/main"]) {
+			git("update-ref", `refs/remotes/${branch}`, feature);
+		}
+		assert.throws(() => run("refs/tags/v1.2.3"), /not on main or hotfix/);
+		assert.equal(readFileSync(output, "utf8"), "");
+		git("update-ref", "refs/remotes/origin/hotfix/1.x/patch", feature);
+		assert.equal(run("refs/tags/v1.2.3"), stable, "nested hotfix branch");
+		git("update-ref", "-d", "refs/remotes/origin/hotfix/1.x/patch");
+		git("update-ref", "refs/remotes/origin/main", feature);
+		git("checkout", "-q", "--detach", sha);
+		assert.equal(run("refs/tags/v1.2.3"), stable, "an earlier commit on main");
 		assert.throws(() => run("refs/heads/feature/test"));
 		assert.equal(readFileSync(output, "utf8"), "");
 	} finally {
@@ -131,6 +149,7 @@ function assertReleaseWorkflowWiring(workflow) {
 	workflow = workflow.replace(/\r\n/g, "\n");
 	const build = workflow.match(/^  build:\n([\s\S]*?)(?=^  publish:)/m)?.[1];
 	const publish = workflow.match(/^  publish:\n([\s\S]*?)(?=^  github-release:)/m)?.[1];
+	const stableRelease = workflow.match(/^  github-release:\n([\s\S]*?)(?=^  beta-github-release:)/m)?.[1];
 	const betaRelease = workflow.match(/^  beta-github-release:\n([\s\S]*)$/m)?.[1];
 	const permissions = workflow.match(/^permissions:\n((?:  [^\n]*\n)+)/m)?.[1];
 	assert.ok(build, "build job exists");
@@ -154,6 +173,7 @@ function assertReleaseWorkflowWiring(workflow) {
 	assert.match(build, /npm pack --ignore-scripts/);
 	assert.ok(build.indexOf("Prepare release metadata") < build.indexOf("Install packages"));
 	assert.match(build, /uses: actions\/checkout@[0-9a-f]{40} # v[0-9.]+\n        with:\n          persist-credentials: false/);
+	assert.match(build, /fetch-depth: 0\n/, "stable tag validation needs the remote branch history");
 	assert.doesNotMatch(build, /id-token:\s*write/);
 	assert.match(publish, /needs: build/);
 	assert.match(publish, /id-token:\s*write/);
@@ -176,7 +196,9 @@ function assertReleaseWorkflowWiring(workflow) {
 	assert.match(betaRelease, /github\.ref == 'refs\/heads\/main'/);
 	assert.match(betaRelease, /tag_name: v\$\{\{ needs\.publish\.outputs\.package-version \}\}/);
 	assert.match(betaRelease, /target_commitish: \$\{\{ github\.sha \}\}/);
-	assert.match(workflow, /if bash \.github\/scripts\/validate-release-notes\.sh CHANGELOG\.md "\$VERSION" RELEASE_NOTES\.md; then/);
+	assert.match(stableRelease, /PACKAGE_VERSION: \$\{\{ needs\.publish\.outputs\.package-version \}\}\n        run: bash \.github\/scripts\/validate-release-notes\.sh CHANGELOG\.md "\$PACKAGE_VERSION" RELEASE_NOTES\.md\n/);
+	assert.match(stableRelease, /body_path: RELEASE_NOTES\.md\n/);
+	assert.doesNotMatch(stableRelease, /generate_release_notes|fallback|continue-on-error/);
 	assert.match(build, /test "\$\(tar -xOzf "\$tarball" package\/package\.json \| jq -r '\.version'\)" = "\$PACKAGE_VERSION"/);
 }
 
@@ -194,6 +216,8 @@ test("workflow routes prepared artifacts without build credentials", () => {
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("if: ${{ startsWith(github.ref, 'refs/tags/v') }}", "")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("  queue: max\n", "")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("persist-credentials: false", "persist-credentials: true")));
+	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("fetch-depth: 0", "fetch-depth: 1")));
+	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("body_path: RELEASE_NOTES.md", "generate_release_notes: true")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("      - '!v*-*'\n", "")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("        if: steps.main-head.outputs.current != 'false'\n", "")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("if: needs.build.outputs.dist-tag == 'next'", "if: false")));

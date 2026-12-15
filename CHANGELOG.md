@@ -6,7 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- Replace the `release.yml` publish workflow with `npm-release.yml`. Pushes to `main` publish `X.Y.Z-main.N.gSHA` prereleases to `next`. Only a matching `vX.Y.Z` tag publishes to `latest`. The workflow uses npm trusted publishing (OIDC) with provenance instead of `NPM_TOKEN`.
+- Replace the `release.yml` publish workflow with `npm-release.yml`. The workflow uses npm trusted publishing (OIDC) with provenance instead of `NPM_TOKEN`.
+- Pushes to `main` publish `X.Y.Z-main.N.gSHA` prereleases to `next`. Each published build keeps a GitHub prerelease and tag so users can find its commit after `next` moves.
+- Only a matching `vX.Y.Z` tag on a commit in the history of `main` or `hotfix/**` publishes to `latest`. Stable GitHub releases use the matching changelog section, not generated notes.
 - Pushes to `hotfix/**` publish `X.Y.Z-hotfix.N.gSHA` to the `hotfix` dist-tag. This keeps `X.Y.Z` available for the stable release.
 - Add a `release-package` check to the pull request workflow and pin Node.js with `.nvmrc`.
 

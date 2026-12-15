@@ -51,6 +51,14 @@ if (require.main === module) {
 	}
 	const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 	const release = prepareRelease(pkg.version, process.env.GITHUB_REF, sha, process.env.GITHUB_RUN_NUMBER);
+	if (release.tag === "latest") {
+		const branches = execFileSync("git",
+			["branch", "--remotes", "--contains", sha, "--list", "origin/main", "origin/hotfix/*"],
+			{ encoding: "utf8" });
+		if (!branches.trim()) {
+			throw new Error(`Stable release commit ${sha} is not on main or hotfix/**.`);
+		}
+	}
 	appendFileSync(process.env.GITHUB_OUTPUT,
 		`version=${release.version}\ntag=${release.tag}\nnode-version=${nodeVersion}\n`);
 }

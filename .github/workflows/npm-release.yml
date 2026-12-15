@@ -31,6 +31,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Use Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -147,23 +148,16 @@ jobs:
           name: npm-tarball
 
       - name: Extract CHANGELOG section for ${{ github.ref_name }}
-        id: changelog
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if bash .github/scripts/validate-release-notes.sh CHANGELOG.md "$VERSION" RELEASE_NOTES.md; then
-            echo "fallback=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No CHANGELOG entry found for version $VERSION; falling back to auto-generated notes."
-            echo "fallback=true" >> "$GITHUB_OUTPUT"
-          fi
+        env:
+          PACKAGE_VERSION: ${{ needs.publish.outputs.package-version }}
+        run: bash .github/scripts/validate-release-notes.sh CHANGELOG.md "$PACKAGE_VERSION" RELEASE_NOTES.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
-          body_path: ${{ steps.changelog.outputs.fallback == 'false' && 'RELEASE_NOTES.md' || '' }}
-          generate_release_notes: ${{ steps.changelog.outputs.fallback == 'true' }}
+          body_path: RELEASE_NOTES.md
           files: ${{ needs.publish.outputs.release-tarball }}
           fail_on_unmatched_files: true
 
