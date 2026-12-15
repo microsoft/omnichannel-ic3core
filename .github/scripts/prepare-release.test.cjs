@@ -13,7 +13,7 @@ test("main publishes a commit-specific prerelease to next", () => {
 		"0.6.0-main.7.gabcdef0");
 	const leadingZero = prepareRelease("1.2.3", "refs/heads/main", "0123456789abcdef0123456789abcdef01234567", 1).version;
 	assert.equal(leadingZero, "1.2.3-main.1.g0123456", "an all-digit SHA with a leading zero stays valid SemVer");
-	assert.equal(prepareRelease(leadingZero, "refs/heads/hotfix/check", "").version, leadingZero);
+	assert.equal(prepareRelease(leadingZero, "refs/heads/main", "0123456", 1).version, leadingZero);
 	for (const runNumber of [undefined, "", "0", "01", "1.5", "abc"]) {
 		assert.throws(() => prepareRelease("1.2.3", "refs/heads/main", "abcdef0123", runNumber));
 	}
@@ -39,10 +39,19 @@ test("consecutive main prereleases sort in run order, not commit hash order", ()
 	assert.ok(comparePrerelease("1.2.3-main.gfffffff", "1.2.3-main.g0000000") > 0, "hash-only versions sort by hash text");
 });
 
-test("stable tags use latest and hotfix branches keep hotfix", () => {
+test("stable tags use latest", () => {
 	assert.deepEqual(prepareRelease("1.2.3", "refs/tags/v1.2.3", ""), { version: "1.2.3", tag: "latest" });
-	assert.deepEqual(prepareRelease("1.2.3-hotfix.test.1", "refs/heads/hotfix/test", ""),
-		{ version: "1.2.3-hotfix.test.1", tag: "hotfix" });
+});
+
+test("hotfix runs use distinct prereleases and leave the stable version available", () => {
+	const ref = "refs/heads/hotfix/test";
+	for (const run of [41, 42]) {
+		assert.deepEqual(prepareRelease("1.2.3", ref, "abcdef0123", run),
+			{ version: `1.2.3-hotfix.${run}.gabcdef0`, tag: "hotfix" });
+	}
+	assert.equal(prepareRelease("1.2.3-beta.1+build", ref, "0123456", 43).version, "1.2.3-hotfix.43.g0123456");
+	assert.throws(() => prepareRelease("1.2.3", ref, "", 42));
+	assert.throws(() => prepareRelease("1.2.3", ref, "abcdef0123"));
 });
 
 test("unsupported refs, mismatched tags, and prerelease tags fail closed", () => {
@@ -82,7 +91,7 @@ test("CLI writes release metadata from the checkout and writes nothing for unsup
 		const sha = git("rev-parse", "HEAD");
 		assert.equal(run("refs/heads/main"), `version=1.2.3-main.42.g${sha.slice(0, 7)}\ntag=next\nnode-version=20.11.1\n`);
 		assert.throws(() => run("refs/heads/main", ""), "main needs a run number");
-		assert.equal(run("refs/heads/hotfix/test"), "version=1.2.3\ntag=hotfix\nnode-version=20.11.1\n");
+		assert.equal(run("refs/heads/hotfix/test"), `version=1.2.3-hotfix.42.g${sha.slice(0, 7)}\ntag=hotfix\nnode-version=20.11.1\n`);
 		assert.equal(run("refs/tags/v1.2.3"), "version=1.2.3\ntag=latest\nnode-version=20.11.1\n");
 		assert.throws(() => run("refs/heads/feature/test"));
 		assert.equal(readFileSync(output, "utf8"), "");
@@ -131,12 +140,12 @@ function assertReleaseWorkflowWiring(workflow) {
 	assert.match(workflow, /^concurrency:\n  group: npm-release-\$\{\{ github\.ref \}\}\n  queue: max/m);
 	const notesStep = build.indexOf("- name: Validate stable release notes");
 	const installStep = build.indexOf("- name: Install packages");
-	const versionStep = build.match(/- name: Set main prerelease version\n([\s\S]*?)(?=\n      - name:)/)?.[1];
+	const versionStep = build.match(/- name: Set branch prerelease version\n([\s\S]*?)(?=\n      - name:)/)?.[1];
 	assert.ok(notesStep >= 0 && notesStep < installStep);
 	assert.ok(versionStep);
-	assert.match(versionStep, /if: github\.ref == 'refs\/heads\/main'/);
+	assert.match(versionStep, /if: github\.ref_type == 'branch'\n/);
 	assert.match(versionStep, /run: npm version "\$PACKAGE_VERSION" --no-git-tag-version/);
-	assert.ok(build.indexOf("- name: Set main prerelease version") < installStep);
+	assert.ok(build.indexOf("- name: Set branch prerelease version") < installStep);
 	assert.match(build, /run: node \.github\/scripts\/prepare-release\.cjs/);
 	assert.match(build, /if: \$\{\{ startsWith\(github\.ref, 'refs\/tags\/v'\) \}\}\n        env:\n          PACKAGE_VERSION:/);
 	assert.match(build, /run: bash \.github\/scripts\/validate-release-notes\.sh CHANGELOG\.md "\$PACKAGE_VERSION"/);
@@ -180,7 +189,7 @@ test("workflow routes prepared artifacts without build credentials", () => {
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("NPM_DIST_TAG: ${{ needs.build.outputs.dist-tag }}", "NPM_DIST_TAG: latest")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replaceAll("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", "actions/setup-node@v4")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("run: npm ci --ignore-scripts", "run: npm ci")));
-	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace(/      - name: Set main prerelease version[\s\S]*?(?=\n      - name: Install packages\n)/, "")));
+	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("if: github.ref_type == 'branch'", "if: github.ref == 'refs/heads/main'")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("target_commitish: ${{ github.sha }}", "")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("if: ${{ startsWith(github.ref, 'refs/tags/v') }}", "")));
 	assert.throws(() => assertReleaseWorkflowWiring(workflow.replace("  queue: max\n", "")));

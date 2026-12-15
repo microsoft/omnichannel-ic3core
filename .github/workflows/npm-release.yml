@@ -51,8 +51,8 @@ jobs:
           PACKAGE_VERSION: ${{ steps.release.outputs.version }}
         run: bash .github/scripts/validate-release-notes.sh CHANGELOG.md "$PACKAGE_VERSION"
 
-      - name: Set main prerelease version
-        if: github.ref == 'refs/heads/main'
+      - name: Set branch prerelease version
+        if: github.ref_type == 'branch'
         env:
           PACKAGE_VERSION: ${{ steps.release.outputs.version }}
         run: npm version "$PACKAGE_VERSION" --no-git-tag-version --ignore-scripts
