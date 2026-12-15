@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- Replace the `release.yml` publish workflow with `npm-release.yml`, the pattern that omnichannel-chat-sdk, omnichannel-amsclient and omnichannel-sdk use. Every push to `main` publishes a `X.Y.Z-main.N.gSHA` prerelease to the `next` dist-tag, and a `vX.Y.Z` tag publishes to `latest`. Publishing uses npm trusted publishing (OIDC) with provenance. The `NPM_TOKEN` secret and the `latest` dist-tag step on every main push are removed.
+- Replace the `release.yml` publish workflow with `npm-release.yml`. Pushes to `main` publish `X.Y.Z-main.N.gSHA` prereleases to `next`. Only a matching `vX.Y.Z` tag publishes to `latest`. The workflow uses npm trusted publishing (OIDC) with provenance instead of `NPM_TOKEN`.
 - Pushes to `hotfix/**` publish `X.Y.Z-hotfix.N.gSHA` to the `hotfix` dist-tag. This keeps `X.Y.Z` available for the stable release.
 - Add a `release-package` check to the pull request workflow and pin Node.js with `.nvmrc`.
 

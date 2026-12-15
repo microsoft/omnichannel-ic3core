@@ -60,13 +60,13 @@ test("unsupported refs, mismatched tags, and prerelease tags fail closed", () =>
 	assert.throws(() => prepareRelease("1.2.3-beta.1", "refs/tags/v1.2.3-beta.1", ""));
 	assert.throws(() => prepareRelease("banana", "refs/tags/vbanana", ""));
 	assert.throws(() => prepareRelease("1.2.3+build.1", "refs/tags/v1.2.3+build.1", ""), "build metadata breaks the notes heading match");
-	assert.throws(() => prepareRelease("1.2.3", "refs/heads/main", "not-a-commit"));
+	assert.throws(() => prepareRelease("1.2.3", "refs/heads/main", "not-a-commit", 1), /valid Git commit/);
 	assert.throws(() => prepareRelease("1.2.3", undefined, ""));
 });
 
 test("invalid versions and shell-shaped values never become release metadata", () => {
 	for (const version of ["$(echo bad)", "`echo bad`", '1.2.3"; echo bad', "1.2.3\nother=value", "1.2.3\n", " 1.2.3", "01.2.3", "1.2.3-01", undefined]) {
-		assert.throws(() => prepareRelease(version, "refs/heads/main", "abcdef0123"));
+		assert.throws(() => prepareRelease(version, "refs/heads/main", "abcdef0123", 1), /valid semantic version/);
 	}
 });
 
@@ -243,6 +243,10 @@ test("stable release notes must contain a non-empty version section", () => {
 	const changelog = path.join(directory, "CHANGELOG.md");
 	const validator = path.join(__dirname, "validate-release-notes.sh");
 	try {
+		writeFileSync(changelog, "## [1.2.3]\r\n- Release note.\r\n\r\n## [Unreleased]\r\n");
+		assert.doesNotThrow(() => execFileSync("bash", [validator, changelog, "1.2.3"]), "CRLF headings need no date");
+		writeFileSync(changelog, "## [1.2.3] - 2026-12-08\r\nFixed\r\n-----\r\n\r\n## [Unreleased]\r\n");
+		assert.throws(() => execFileSync("bash", [validator, changelog, "1.2.3"]), "a CRLF Setext heading is not a note");
 		writeFileSync(changelog, "## [1.2.3] - 2026-12-08\n### Fixed\n- Release note.\n\n## [Unreleased]\n");
 		assert.doesNotThrow(() => execFileSync("bash", [validator, changelog, "1.2.3"]));
 		writeFileSync(changelog, "## [1.2.3] - 2026-12-08\n### Fixed\n\n## [Unreleased]\n");

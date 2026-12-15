@@ -44,6 +44,7 @@ if ! NOTES_PATH="$notes_path" awk -v heading="$heading" '
         exit
     }
     {
+        sub(/\r$/, "")
         was_in_comment = in_comment
         line = $0
         text = ""
