@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: npm-release-${{ github.ref }}
+  group: npm-release-${{ github.ref_type == 'tag' && 'latest' || github.ref }}
   queue: max
 
 permissions:
@@ -121,6 +121,26 @@ jobs:
             echo "current=false" >> "$GITHUB_OUTPUT"
           else
             echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check stable release version
+        if: needs.build.outputs.dist-tag == 'latest'
+        env:
+          NODE_AUTH_TOKEN: ''
+          PACKAGE_NAME: '@microsoft/omnichannel-ic3core'
+          PACKAGE_VERSION: ${{ needs.build.outputs.package-version }}
+        run: |
+          latest=$(npm view "$PACKAGE_NAME" dist-tags.latest --cache "$RUNNER_TEMP/npm-latest")
+          number='(0|[1-9][0-9]*)'
+          suffix='[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*'
+          if [[ ! "$latest" =~ ^$number\.$number\.$number(-$suffix)?(\+$suffix)?$ ]]; then
+            echo "::error::Cannot verify the current npm latest version."
+            exit 1
+          fi
+          # The candidate is stable, so it outranks any prerelease with the same core.
+          if ! printf '%s\n' "${latest%%[-+]*}" "$PACKAGE_VERSION" | sort -V -C; then
+            echo "::error::$PACKAGE_VERSION is older than npm latest ($latest)."
+            exit 1
           fi
 
       - name: Publish release tarball

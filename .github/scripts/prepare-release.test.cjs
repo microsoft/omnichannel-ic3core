@@ -156,7 +156,7 @@ function assertReleaseWorkflowWiring(workflow) {
 	assert.ok(publish, "publish job exists");
 	assert.ok(betaRelease, "beta release job exists");
 	assert.equal(permissions?.trim(), "contents: read");
-	assert.match(workflow, /^concurrency:\n  group: npm-release-\$\{\{ github\.ref \}\}\n  queue: max/m);
+	assert.match(workflow, /^concurrency:\n  group: npm-release-\$\{\{ github\.ref_type == 'tag' && 'latest' \|\| github\.ref \}\}\n  queue: max/m);
 	const notesStep = build.indexOf("- name: Validate stable release notes");
 	const installStep = build.indexOf("- name: Install packages");
 	const versionStep = build.match(/- name: Set branch prerelease version\n([\s\S]*?)(?=\n      - name:)/)?.[1];
@@ -260,6 +260,38 @@ test("a re-run of an older main build does not move next backwards", () => {
 	assert.equal(runMainHead(script, { headSha: current, nextVersion: "1.2.4-main.100.gaaaaaaa", runNumber: 42 }), "current=false", "run order wins over the base version");
 	const headOnly = script.replace(/elif[\s\S]*?(?=\nelse)/, "");
 	assert.equal(runMainHead(headOnly, { headSha: current, nextVersion: "1.2.3-main.43.gaaaaaaa", runNumber: 42 }), "current=true", "negative control: a head-only check moves next backwards");
+});
+
+test("stable tags cannot move latest back to an older release line", () => {
+	const workflow = readFileSync(path.join(__dirname, "../workflows/npm-release.yml"), "utf8").replace(/\r\n/g, "\n");
+	const publish = workflow.split("\n  publish:\n")[1].split("      - name: Publish release tarball\n")[0];
+	const guard = publish.match(/- name: Check stable release version\n([\s\S]*?)(?=\n      - name:|$)/)?.[1];
+	assert.ok(guard, "check latest before publishing the tarball");
+	assert.match(guard, /if: needs\.build\.outputs\.dist-tag == 'latest'/);
+	assert.match(guard, /PACKAGE_NAME: '@microsoft\/omnichannel-ic3core'/);
+	assert.match(guard, /PACKAGE_VERSION: \$\{\{ needs\.build\.outputs\.package-version \}\}/);
+	const script = guard.split("run: |\n")[1];
+	const run = (version, latest) => {
+		const release = prepareRelease(version, `refs/tags/v${version}`, "");
+		const mock = `npm() {
+			[[ "$1 $2 $3" == "view @microsoft/omnichannel-ic3core dist-tags.latest" ]] || return 2
+			if [[ "$LATEST" == "unavailable" ]]; then echo "0.1.7"; return 1; fi
+			echo "$LATEST"
+		}`;
+		execFileSync("bash", ["-ec", `${mock}\n${script}`], {
+			env: { ...process.env, PACKAGE_NAME: "@microsoft/omnichannel-ic3core", PACKAGE_VERSION: release.version, LATEST: latest },
+			stdio: "pipe",
+		});
+	};
+	const rollback = (error) => error.status === 1 && error.stdout.toString().includes("is older than npm latest");
+	assert.throws(() => run("0.1.8", "1.0.0"), rollback, "older hotfix line");
+	assert.throws(() => run("1.9.9", "1.10.0"), rollback, "numeric minor version order");
+	assert.throws(() => run("1.2.3", "1.2.4-main.1+build"), rollback);
+	assert.doesNotThrow(() => run("1.2.10", "1.2.9"));
+	assert.doesNotThrow(() => run("0.1.6", "0.1.6-main.80cd6e2"), "replace a legacy prerelease");
+	for (const latest of ["", "invalid", "unavailable"]) {
+		assert.throws(() => run("1.0.0", latest), `cannot verify latest: ${latest}`);
+	}
 });
 
 test("stable release notes must contain a non-empty version section", () => {
